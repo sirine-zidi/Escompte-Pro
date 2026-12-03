@@ -1,0 +1,220 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Escompte Pro</title>
+</head>
+
+<body style="margin:0;font-family:Arial;background:#F7F8FA;color:#102746">
+
+<header style="background:#102746;color:white;padding:25px;border-bottom:4px solid #C5A15A">
+    <h1>ESCOMPTE PRO</h1>
+    <p style="color:#E4D8BF">Gestion des bordereaux d'escompte</p>
+</header>
+
+<main style="padding:20px">
+
+<h3>Date de remise</h3>
+<input type="date" id="dateRemise">
+
+<div style="background:white;padding:20px;margin-top:20px;border:1px solid #C5A15A;border-radius:10px">
+
+<h2>Nouvel effet</h2>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
+
+<label>N° effet<input id="ref" placeholder="Référence"></label>
+<label>Client<input id="client" placeholder="Nom du client"></label>
+<label>Valeur nominale<input id="nominal" type="number" placeholder="0.000"></label>
+<label>Échéance<input id="echeance" type="date"></label>
+<label>Nombre de jours<input id="jours" type="number" placeholder="Jours"></label>
+<label>Taux escompte (%)<input id="taux" type="number" value="10"></label>
+<label>Taux endos (%)<input id="endos" type="number" value="6"></label>
+<label>Commission fixe<input id="fixe" type="number" value="12"></label>
+<label>DP<input id="dp" type="number" value="0"></label>
+<label>TVA (%)<input id="tva" type="number" value="18"></label>
+
+</div>
+
+<br>
+<button onclick="ajouter()" style="background:#C5A15A;color:#102746;padding:12px 20px;border:0;border-radius:6px;font-weight:bold;cursor:pointer">
++ Ajouter l'effet
+</button>
+</div>
+
+<h2 style="border-left:5px solid #C5A15A;padding-left:10px;margin-top:30px">
+Bordereau des effets
+</h2>
+
+<div style="overflow-x:auto">
+<table border="1" cellpadding="9" style="border-collapse:collapse;background:white;text-align:center;width:100%;font-size:13px">
+<thead style="background:#102746;color:white">
+<tr>
+<th>N°</th><th>Client</th><th>Nominal</th><th>Échéance</th>
+<th>Jours</th><th>Escompte</th><th>Endos</th><th>Fixe</th>
+<th>DP</th><th>Net HT</th><th>TVA</th><th>Net TTC</th><th>Action</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+<tfoot id="totaux" style="background:#F4EBD8;font-weight:bold"></tfoot>
+</table>
+</div>
+</main>
+
+<script>
+
+async function afficher() {
+    const response = await fetch("/api/effets");
+    const data = await response.json();
+
+    const tbody = document.getElementById("table");
+    tbody.innerHTML = "";
+
+    data.effets.forEach(e => {
+        const tr = document.createElement("tr");
+
+        const values = [
+            e.ref,
+            e.client,
+            e.nominal,
+            e.echeance,
+            e.jours,
+            e.escompte,
+            e.commEndos,
+            e.fixe,
+            e.dp,
+            e.netHT,
+            e.montantTVA,
+            e.netTTC
+        ];
+
+        values.forEach((value, i) => {
+            const td = document.createElement("td");
+            td.textContent =
+                typeof value === "number" ? value.toFixed(3) : value;
+            tr.appendChild(td);
+        });
+
+        const td = document.createElement("td");
+        const btn = document.createElement("button");
+
+        btn.textContent = "X";
+        btn.style = "background:#C5A15A;border:0;padding:6px;cursor:pointer";
+
+        btn.onclick = () => supprimer(e.ref);
+
+        td.appendChild(btn);
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+    });
+
+    const t = data.totaux;
+
+    document.getElementById("totaux").innerHTML = `
+        <tr>
+            <td colspan="2">TOTAL</td>
+            <td>${t.nominal.toFixed(3)}</td>
+            <td>-</td>
+            <td>-</td>
+            <td>${t.escompte.toFixed(3)}</td>
+            <td>${t.commEndos.toFixed(3)}</td>
+            <td>${t.fixe.toFixed(3)}</td>
+            <td>${t.dp.toFixed(3)}</td>
+            <td>${t.netHT.toFixed(3)}</td>
+            <td>${t.montantTVA.toFixed(3)}</td>
+            <td>${t.netTTC.toFixed(3)}</td>
+            <td>-</td>
+        </tr>`;
+}
+
+
+async function ajouter() {
+    const ids = [
+        "ref", "client", "nominal", "echeance", "jours",
+        "taux", "endos", "fixe", "dp", "tva"
+    ];
+
+    const v = ids.map(id =>
+        document.getElementById(id).value.trim()
+    );
+
+    if (v.some(x => x === "") ||
+        !Number.isFinite(Number(v[2])) || Number(v[2]) <= 0 ||
+        !Number.isInteger(Number(v[4])) || Number(v[4]) < 0 ||
+        v.slice(5).some(x => !Number.isFinite(Number(x)) || Number(x) < 0)) {
+        alert("Vérifiez les données !");
+        return;
+    }
+
+    const effet = {
+        ref: v[0],
+        client: v[1],
+        nominal: Number(v[2]),
+        echeance: v[3],
+        jours: Number(v[4]),
+        taux: Number(v[5]),
+        endos: Number(v[6]),
+        fixe: Number(v[7]),
+        dp: Number(v[8]),
+        tva: Number(v[9])
+    };
+
+    try {
+        const response = await fetch("/api/effets", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(effet)
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            alert(data.erreur);
+            return;
+        }
+
+        afficher();
+
+        ["ref", "client", "nominal", "echeance", "jours"]
+            .forEach(id => document.getElementById(id).value = "");
+
+        alert(data.message);
+
+    } catch (error) {
+        alert("Impossible de contacter le serveur Python.");
+    }
+}
+
+
+async function supprimer(ref) {
+    try {
+        const response = await fetch(
+            "/api/effets/" + encodeURIComponent(ref),
+            { method: "DELETE" }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            alert(data.erreur);
+            return;
+        }
+
+        afficher();
+
+    } catch (error) {
+        alert("Erreur de connexion au serveur.");
+    }
+}
+
+
+// Load existing effects when the page opens
+afficher();
+ 
+</script>
+</body>
+</html>
+
